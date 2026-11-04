@@ -2,6 +2,13 @@
 
 All notable project changes are documented in this file.
 
+## [1.28] - 2026-11-04
+
+### Fixed
+
+- Removed invalid top-level `"offscreen"` key from `manifest.json` that caused `Unrecognized manifest key 'offscreen'` error in Chrome. Manifest V3 configures offscreen documents programmatically via `chrome.offscreen.createDocument()`.
+- Updated manifest verification scripts to align with Chrome Manifest V3 specification.
+
 ## [1.27] - 2026-09-25
 
 ### Changed

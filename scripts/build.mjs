@@ -44,9 +44,9 @@ async function main() {
       resolve(ROOT, "src/providers/gemini/page-download-capture.js"),
       resolve(ROOT, "dist/chrome/page-download-capture.js"),
     )
-    // The offscreen document is referenced as "offscreen.html" by the manifest
-    // and OFFSCREEN_DOCUMENT_PATH; Vite emits only the bundled script, so the
-    // HTML shell is written here with the script path rewritten to the bundle.
+    // The offscreen document is referenced as OFFSCREEN_DOCUMENT_PATH ("offscreen.html");
+    // Vite emits only the bundled script, so the HTML shell is written here
+    // with the script path rewritten to the bundle.
     const offscreenHtml = (
       await readFile(resolve(ROOT, "src/offscreen/index.html"), "utf8")
     ).replace("./offscreen.ts", "./offscreen.js")
