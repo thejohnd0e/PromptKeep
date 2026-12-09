@@ -2,7 +2,7 @@
 
 _Never lose the prompt behind an image_
 
-[![Version](https://img.shields.io/badge/version-1.28-2E7D32)](https://github.com/thejohnd0e/PromptKeep/releases/tag/v1.28)
+[![Version](https://img.shields.io/badge/version-1.29-2E7D32)](https://github.com/thejohnd0e/PromptKeep/releases/tag/v1.29)
 [![License](https://img.shields.io/badge/license-MIT-blue?label=license)](./LICENSE)
 [![Chrome Extension](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 [![Privacy](https://img.shields.io/badge/privacy-local--only-2E7D32)](#privacy)

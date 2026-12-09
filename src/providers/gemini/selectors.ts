@@ -4,7 +4,7 @@
  * Gemini renders model turns with generated-image containers; every selector
  * is versioned so fixtures and tests pin the exact DOM shape they cover.
  */
-export const GEMINI_SELECTORS_VERSION = 3
+export const GEMINI_SELECTORS_VERSION = 4
 
 export const GEMINI_SELECTORS = {
   /** A single conversation turn container. */
@@ -17,8 +17,23 @@ export const GEMINI_SELECTORS = {
   userTurnTextFallback: ".query-text",
   /** Generated image inside a model turn. */
   generatedImage: "img.generated-image, img[src*='lh3.googleusercontent.com'], img[src^='blob:']",
+  /** Generated image wrapper containers. */
+  generatedImageContainer:
+    "generated-image, single-image, image-card, attachment-card, generated-image-card, .generated-image-container, .image-container",
   /** Provider-visible full-size download control. */
   downloadControl: "a[aria-label*='Download'], button[aria-label*='Download'], a[download]",
+  /** Candidate elements that may represent a native download control. */
+  downloadCandidate: "a, button, [role='button'], download-generated-image-button",
+  /** Candidate elements that may represent an image overflow ("•••") menu trigger. */
+  menuTriggerCandidate: "button, [role='button'], gem-icon-button",
+  /** Overlay menu panels rendered when an image overflow menu is opened. */
+  menuPanel: "[role='menu'], .mat-mdc-menu-panel, .cdk-overlay-pane",
+  /** Candidate elements inside an open menu panel that may trigger download. */
+  menuDownloadCandidate:
+    "a, button, [role='menuitem'], [role='button'], gem-menu-item, .mat-mdc-menu-item, download-generated-image-button",
+  /** Icon elements that may carry a download icon inside a native control. */
+  downloadIcon:
+    "mat-icon, .google-symbols, .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons, [fonticon], [data-mat-icon-name], [svgicon]",
   regenerateTrigger: "gem-icon-button[data-test-id='regenerate-button']",
   regenerateOption: "gem-menu-item[data-test-id='regenerate-option']",
   /** Composer for provisional prompt capture. */

@@ -2,6 +2,14 @@
 
 All notable project changes are documented in this file.
 
+## [1.29] - 2026-12-09
+
+### Fixed
+
+- Added support for Gemini's updated image card overflow menu (`•••` next to `Edit`), automatically opening the menu and triggering its `Download` item to capture full-size images.
+- Expanded Gemini native download control detection to cover open Shadow DOM roots, `.google-symbols` / `.material-symbols-*` icons, localized download labels, `download-generated-image-button`, and additional image/response containers.
+- Added live re-resolution and hover signals when a cached full-size download control is missing, disconnected, or initially disabled.
+
 ## [1.28] - 2026-11-04
 
 ### Fixed

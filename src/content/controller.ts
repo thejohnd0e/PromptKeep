@@ -226,7 +226,7 @@ export function startController(deps: ControllerDeps): ControllerHandle {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["src", "alt"],
+    attributeFilter: ["src", "alt", "aria-label", "disabled"],
   })
 
   return {

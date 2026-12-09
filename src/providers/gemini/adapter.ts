@@ -90,32 +90,322 @@ export function readGeminiModel(document_like: Document): string | undefined {
   return undefined
 }
 
+const DOWNLOAD_ICON_NAMES = new Set([
+  "download",
+  "file_download",
+  "save_alt",
+  "download_for_offline",
+  "arrow_downward_alt",
+  "cloud_download",
+  "sim_card_download",
+])
+const MORE_ICON_NAMES = new Set(["more_horiz", "more_vert", "more"])
+const DOWNLOAD_LABEL_PATTERN =
+  /\bdownload\b|скачать|загрузить|сохранить\s+изображение|herunterladen|télécharger|telecharger|descargar|scarica|baixar|ダウンロード|下载|다운로드/iu
+const MORE_LABEL_PATTERN = /\bmore\b|options|ещ[её]|дополнительно|действия/iu
+const UPLOAD_LABEL_PATTERN = /\bupload\b|прикрепить|добавить\s+файл|загрузить\s+файл/iu
+const HTTP_URL_PATTERN = /^https?:\/\//iu
+const LABEL_ATTRIBUTES = ["aria-label", "title", "mattooltip", "data-tooltip"] as const
+
+export function isControlDisabled(element: Element): boolean {
+  return (
+    (typeof HTMLButtonElement !== "undefined" &&
+      element instanceof HTMLButtonElement &&
+      element.disabled) ||
+    element.getAttribute("disabled") !== null ||
+    element.getAttribute("aria-disabled") === "true"
+  )
+}
+
+function safeClosest(element: Element, selector: string): Element | null {
+  if (typeof element.closest !== "function") return null
+  try {
+    return element.closest(selector)
+  } catch {
+    return null
+  }
+}
+
+function querySelectorAllDeep(root: Element | ShadowRoot, selector: string): Element[] {
+  const results: Element[] = []
+  const seen = new Set<Element>()
+  const visitedRoots = new Set<Element | ShadowRoot>()
+  const add = (element: Element): void => {
+    if (seen.has(element)) return
+    seen.add(element)
+    results.push(element)
+  }
+  const visit = (node: Element | ShadowRoot): void => {
+    if (visitedRoots.has(node)) return
+    visitedRoots.add(node)
+    const ownShadow = (node as Element & { shadowRoot?: ShadowRoot | null }).shadowRoot
+    if (ownShadow !== null && ownShadow !== undefined) {
+      visit(ownShadow)
+    }
+    if (typeof node.querySelectorAll !== "function") return
+    try {
+      for (const match of node.querySelectorAll(selector)) {
+        add(match)
+      }
+      for (const descendant of node.querySelectorAll("*")) {
+        const shadow = (descendant as Element & { shadowRoot?: ShadowRoot | null }).shadowRoot
+        if (shadow !== null && shadow !== undefined) {
+          visit(shadow)
+        }
+      }
+    } catch {
+      // Ignore selector errors on minimal DOM shims.
+    }
+  }
+  visit(root)
+  return results
+}
+
+function isExtensionControl(element: Element): boolean {
+  const classes = (element.getAttribute("class") ?? "").split(/\s+/u)
+  return (
+    classes.includes("aip2e-download-button") ||
+    classes.includes("aip2e-action-button") ||
+    safeClosest(element, ".aip2e-control") !== null
+  )
+}
+
+function hasUploadLabel(element: Element): boolean {
+  for (const attr of LABEL_ATTRIBUTES) {
+    const value = element.getAttribute(attr)
+    if (value !== null && UPLOAD_LABEL_PATTERN.test(value)) return true
+  }
+  return false
+}
+
+function hasDownloadLabel(element: Element): boolean {
+  for (const attr of LABEL_ATTRIBUTES) {
+    const value = element.getAttribute(attr)
+    if (value !== null && !UPLOAD_LABEL_PATTERN.test(value) && DOWNLOAD_LABEL_PATTERN.test(value)) {
+      return true
+    }
+  }
+  return false
+}
+
 function isGeneratedImage(image: Element): boolean {
   const cls = image.getAttribute("class") ?? ""
   if (cls.includes("generated-image")) return true
   const src = image.getAttribute("src") ?? ""
   const alt = image.getAttribute("alt") ?? ""
   if (src.startsWith("blob:") && alt.includes("AI generated")) return true
+  if (src.startsWith("blob:") && safeClosest(image, GEMINI_SELECTORS.generatedImageContainer) !== null) {
+    return true
+  }
   return src.includes("lh3.googleusercontent.com")
 }
 
-function nearbyDownloadControl(image: Element): Element | null {
+function readIconNames(element: Element): string[] {
+  const names: string[] = []
+  for (const icon of querySelectorAllDeep(element, GEMINI_SELECTORS.downloadIcon)) {
+    const iconName = (
+      icon.getAttribute("data-mat-icon-name") ??
+      icon.getAttribute("fonticon") ??
+      icon.getAttribute("svgicon") ??
+      icon.textContent ??
+      ""
+    )
+      .trim()
+      .toLowerCase()
+    if (iconName !== "") names.push(iconName)
+  }
+  return names
+}
+
+export function isNativeDownloadControl(candidate: Element): boolean {
+  if (isExtensionControl(candidate) || hasUploadLabel(candidate)) {
+    return false
+  }
+  const tag = candidate.tagName.toLowerCase()
+  if (tag === "download-generated-image-button" || safeClosest(candidate, "download-generated-image-button") !== null) {
+    return true
+  }
+  if (tag === "a" && candidate.getAttribute("download") !== null) {
+    return true
+  }
+  if (
+    (candidate.getAttribute("data-test-id") ?? "").toLowerCase().includes("download") ||
+    (candidate.parentElement?.getAttribute("data-test-id") ?? "").toLowerCase().includes("download")
+  ) {
+    return true
+  }
+  if (hasDownloadLabel(candidate)) return true
+  if (
+    candidate.parentElement !== null &&
+    !hasUploadLabel(candidate.parentElement) &&
+    hasDownloadLabel(candidate.parentElement)
+  ) {
+    return true
+  }
+  const shortText = (candidate.textContent ?? "").trim()
+  if (
+    shortText.length > 0 &&
+    shortText.length <= 64 &&
+    !UPLOAD_LABEL_PATTERN.test(shortText) &&
+    DOWNLOAD_LABEL_PATTERN.test(shortText)
+  ) {
+    return true
+  }
+  for (const iconName of readIconNames(candidate)) {
+    if (DOWNLOAD_ICON_NAMES.has(iconName)) return true
+  }
+  return false
+}
+
+export function resolveClickableControl(candidate: Element): Element {
+  if (candidate.tagName.toLowerCase() !== "download-generated-image-button") {
+    return candidate
+  }
+  const innerControls = querySelectorAllDeep(candidate, "a, button, [role='button']").filter(
+    (el) => el !== candidate && !isExtensionControl(el) && !hasUploadLabel(el),
+  )
+  const enabled = innerControls.find((el) => !isControlDisabled(el))
+  return enabled ?? innerControls[0] ?? candidate
+}
+
+function isRegenerateControl(element: Element): boolean {
+  let current: Element | null = element
+  for (let depth = 0; depth < 3 && current !== null; depth += 1) {
+    if ((current.getAttribute("data-test-id") ?? "").toLowerCase().includes("regenerate")) {
+      return true
+    }
+    current = current.parentElement
+  }
+  return false
+}
+
+function isImageMenuTrigger(candidate: Element): boolean {
+  if (
+    isExtensionControl(candidate) ||
+    isRegenerateControl(candidate) ||
+    safeClosest(candidate, "message-actions, .response-footer") !== null
+  ) {
+    return false
+  }
+  const hasPopup = candidate.getAttribute("aria-haspopup")
+  if (hasPopup === "menu" || hasPopup === "true") return true
+  const classes = (candidate.getAttribute("class") ?? "").split(/\s+/u)
+  if (classes.includes("mat-mdc-menu-trigger") || classes.includes("mat-menu-trigger")) {
+    return true
+  }
+  const testId = (candidate.getAttribute("data-test-id") ?? "").toLowerCase()
+  if (testId.includes("more") || testId.includes("overflow")) {
+    return true
+  }
+  for (const attr of LABEL_ATTRIBUTES) {
+    const value = candidate.getAttribute(attr)
+    if (value !== null && MORE_LABEL_PATTERN.test(value)) return true
+  }
+  for (const iconName of readIconNames(candidate)) {
+    if (MORE_ICON_NAMES.has(iconName)) return true
+  }
+  return false
+}
+
+function resolveMenuTrigger(candidate: Element): Element {
+  if (candidate.tagName.toLowerCase() !== "gem-icon-button") {
+    return candidate
+  }
+  const innerControls = querySelectorAllDeep(candidate, "button, [role='button']").filter(
+    (el) => el !== candidate && !isExtensionControl(el),
+  )
+  const enabled = innerControls.find((el) => !isControlDisabled(el))
+  return enabled ?? innerControls[0] ?? candidate
+}
+
+function imageContainers(image: Element, includeSelf: boolean): Element[] {
   const parent = image.parentElement
-  const containers = [
-    image.closest("figure"),
+  const rawContainers: Array<Element | null | undefined> = [
+    safeClosest(image, "figure"),
+    safeClosest(image, "single-image"),
+    safeClosest(image, "generated-image"),
+    safeClosest(
+      image,
+      "image-card, attachment-card, generated-image-card, .generated-image-container, .image-container, response-element",
+    ),
     parent,
     parent?.parentElement,
-    image.closest("model-response"),
-    image,
+    parent?.parentElement?.parentElement,
+    parent?.parentElement?.parentElement?.parentElement,
+    safeClosest(image, "model-response"),
+    safeClosest(image, "response-container"),
+    safeClosest(image, "[role='dialog'], mat-dialog-container, generated-image-expansion-dialog"),
+    ...(includeSelf ? [image] : []),
   ]
+  const seen = new Set<Element>()
+  const unique: Element[] = []
+  for (const container of rawContainers) {
+    if (container === null || container === undefined || seen.has(container)) continue
+    seen.add(container)
+    unique.push(container)
+  }
+  return unique
+}
+
+function findFirstControlInContainers(
+  containers: readonly Element[],
+  selector: string,
+  predicate: (candidate: Element) => boolean,
+  resolve: (candidate: Element) => Element,
+): Element | null {
+  let disabledFallback: Element | null = null
   for (const container of containers) {
-    const control = [...(container?.querySelectorAll(GEMINI_SELECTORS.downloadControl) ?? [])].find(
-      (candidate) =>
-        !(candidate.getAttribute("class") ?? "")
-          .split(/\s+/u)
-          .includes("aip2e-download-button"),
-    )
-    if (control !== undefined && control !== null) return control
+    const controls = querySelectorAllDeep(container, selector).filter(predicate).map(resolve)
+    const enabled = controls.find((control) => !isControlDisabled(control))
+    if (enabled !== undefined) return enabled
+    if (disabledFallback === null && controls[0] !== undefined) {
+      disabledFallback = controls[0]
+    }
+  }
+  return disabledFallback
+}
+
+export function nearbyDownloadControl(image: Element): Element | null {
+  return findFirstControlInContainers(
+    imageContainers(image, true),
+    GEMINI_SELECTORS.downloadCandidate,
+    isNativeDownloadControl,
+    resolveClickableControl,
+  )
+}
+
+export function nearbyImageMenuTrigger(image: Element): Element | null {
+  return findFirstControlInContainers(
+    imageContainers(image, false),
+    GEMINI_SELECTORS.menuTriggerCandidate,
+    isImageMenuTrigger,
+    resolveMenuTrigger,
+  )
+}
+
+export function findMenuDownloadControl(trigger: Element, document_like: Document): Element | null {
+  const findEnabledInPanel = (panel: Element): Element | undefined =>
+    querySelectorAllDeep(panel, GEMINI_SELECTORS.menuDownloadCandidate)
+      .filter(isNativeDownloadControl)
+      .map(resolveClickableControl)
+      .find((control) => !isControlDisabled(control))
+
+  const menuId = trigger.getAttribute("aria-controls")
+  if (menuId !== null && menuId !== "" && typeof document_like.getElementById === "function") {
+    const controlled = document_like.getElementById(menuId)
+    if (controlled !== null) {
+      const match = findEnabledInPanel(controlled)
+      if (match !== undefined) return match
+    }
+  }
+
+  if (typeof document_like.querySelectorAll !== "function") return null
+  const panels = [...document_like.querySelectorAll(GEMINI_SELECTORS.menuPanel)]
+  for (let index = panels.length - 1; index >= 0; index -= 1) {
+    const panel = panels[index]
+    if (panel === undefined) continue
+    const match = findEnabledInPanel(panel)
+    if (match !== undefined) return match
   }
   return null
 }
@@ -128,7 +418,8 @@ function imageDescriptor(
 ): GeminiImageDescriptor {
   const src = image.getAttribute("src") ?? ""
   const downloadControl = nearbyDownloadControl(image)
-  const fullSizeHref = downloadControl?.getAttribute("href") ?? null
+  const rawHref = downloadControl?.getAttribute("href") ?? null
+  const fullSizeHref = rawHref !== null && HTTP_URL_PATTERN.test(rawHref) ? rawHref : null
   const sourceUrl = fullSizeHref ?? src
   const candidate: ImageCandidate = {
     id: imageCandidateId(`gemini:${turnId}:${index}`),

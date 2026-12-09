@@ -1,7 +1,137 @@
 import type { ProviderImage } from "../types"
+import {
+  findMenuDownloadControl,
+  isControlDisabled,
+  nearbyDownloadControl,
+  nearbyImageMenuTrigger,
+} from "./adapter"
 
 class GeminiDownloadError extends Error {
   override readonly name = "GeminiDownloadError"
+}
+
+const HTTP_URL_PATTERN = /^https?:\/\//iu
+const CONTROL_WAIT_TIMEOUT_MS = 2000
+const CONTROL_POLL_INTERVAL_MS = 100
+const MENU_POLL_INTERVAL_MS = 50
+const MENU_WAIT_TIMEOUT_MS = 1000
+
+function isHttpUrl(value: string | null): boolean {
+  return HTTP_URL_PATTERN.test(value ?? "")
+}
+
+function safeClosest(element: Element, selector: string): Element | null {
+  if (typeof element.closest !== "function") return null
+  try {
+    return element.closest(selector)
+  } catch {
+    return null
+  }
+}
+
+function resolveFullSizeControl(image: ProviderImage): Element | undefined {
+  if (
+    image.fullSizeElement !== undefined &&
+    image.fullSizeElement.isConnected !== false &&
+    !isControlDisabled(image.fullSizeElement)
+  ) {
+    return image.fullSizeElement
+  }
+  const live = nearbyDownloadControl(image.element)
+  if (live !== null && !isHttpUrl(live.getAttribute("href"))) {
+    return live
+  }
+  return undefined
+}
+
+function dispatchHoverSignals(element: Element): void {
+  const rawTargets: Array<Element | null | undefined> = [
+    element,
+    element.parentElement,
+    element.parentElement?.parentElement,
+    safeClosest(element, "single-image"),
+    safeClosest(element, "generated-image"),
+    safeClosest(element, "figure"),
+  ]
+  const seen = new Set<Element>()
+  for (const target of rawTargets) {
+    if (target === null || target === undefined || seen.has(target)) continue
+    seen.add(target)
+    if (typeof target.dispatchEvent !== "function") continue
+    if (typeof PointerEvent === "function") {
+      target.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))
+      target.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }))
+    }
+    if (typeof MouseEvent === "function") {
+      target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }))
+      target.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }))
+    }
+  }
+}
+
+async function openMenuAndFindDownloadControl(
+  trigger: Element,
+  doc: Document,
+): Promise<Element | undefined> {
+  const wasExpanded = trigger.getAttribute("aria-expanded") === "true"
+  if (!wasExpanded && typeof (trigger as HTMLElement).click === "function") {
+    ;(trigger as HTMLElement).click()
+  }
+  const deadline = Date.now() + MENU_WAIT_TIMEOUT_MS
+  for (;;) {
+    const control = findMenuDownloadControl(trigger, doc)
+    if (control !== null && !isControlDisabled(control) && !isHttpUrl(control.getAttribute("href"))) {
+      return control
+    }
+    if (Date.now() >= deadline) break
+    await new Promise((resolve) => setTimeout(resolve, MENU_POLL_INTERVAL_MS))
+  }
+  if (
+    !wasExpanded &&
+    trigger.getAttribute("aria-expanded") === "true" &&
+    typeof (trigger as HTMLElement).click === "function"
+  ) {
+    ;(trigger as HTMLElement).click()
+  }
+  return undefined
+}
+
+async function waitForFullSizeControl(image: ProviderImage): Promise<Element | undefined> {
+  const initial = resolveFullSizeControl(image)
+  if (initial !== undefined && !isControlDisabled(initial)) {
+    return initial
+  }
+  const doc = image.element.ownerDocument ?? (typeof document !== "undefined" ? document : undefined)
+  if (image.element.isConnected !== true) {
+    if (doc !== undefined) {
+      const trigger = nearbyImageMenuTrigger(image.element)
+      if (trigger !== null && !isControlDisabled(trigger)) {
+        return openMenuAndFindDownloadControl(trigger, doc)
+      }
+    }
+    return undefined
+  }
+  dispatchHoverSignals(image.element)
+  const triedTriggers = new Set<Element>()
+  const deadline = Date.now() + CONTROL_WAIT_TIMEOUT_MS
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, CONTROL_POLL_INTERVAL_MS))
+    const next = resolveFullSizeControl(image)
+    if (next !== undefined && !isControlDisabled(next)) {
+      return next
+    }
+    if (doc !== undefined) {
+      const trigger = nearbyImageMenuTrigger(image.element)
+      if (trigger !== null && !isControlDisabled(trigger) && !triedTriggers.has(trigger)) {
+        triedTriggers.add(trigger)
+        const menuControl = await openMenuAndFindDownloadControl(trigger, doc)
+        if (menuControl !== undefined) {
+          return menuControl
+        }
+      }
+    }
+  }
+  return undefined
 }
 
 function isByteArray(value: unknown): value is readonly number[] {
@@ -63,7 +193,8 @@ async function captureFullSizeImageBytes(element: Element): Promise<readonly num
 export async function readGeminiImageBytes(
   image: ProviderImage,
 ): Promise<readonly number[] | undefined> {
-  if (image.fullSizeElement === undefined) {
+  const control = await waitForFullSizeControl(image)
+  if (control === undefined) {
     if (image.candidate.sourceUrl.startsWith("blob:")) {
       throw new GeminiDownloadError(
         "Gemini's full-size download control is not available. Refresh the tab and try again.",
@@ -71,7 +202,7 @@ export async function readGeminiImageBytes(
     }
     return undefined
   }
-  const bytes = await captureFullSizeImageBytes(image.fullSizeElement)
+  const bytes = await captureFullSizeImageBytes(control)
   if (bytes === undefined) {
     throw new GeminiDownloadError(
       "Could not capture the full-size Gemini image. Please try Download with prompt again.",
