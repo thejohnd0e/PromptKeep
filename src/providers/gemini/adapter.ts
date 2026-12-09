@@ -68,12 +68,51 @@ function isUserTurn(turn: Element): boolean {
   )
 }
 
+const HIDDEN_OR_ICON_SELECTOR =
+  ".cdk-visually-hidden, .sr-only, mat-icon, .google-symbols, .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons"
+const GENERIC_IMAGE_ALTS = new Set([
+  "uploaded image",
+  "image",
+  "user uploaded image",
+  "изображение",
+  "загруженное изображение",
+])
+
+function fallbackUserTurnText(turn: Element): string {
+  let raw = turn.textContent ?? ""
+  if (typeof turn.querySelectorAll === "function") {
+    for (const ignored of turn.querySelectorAll(HIDDEN_OR_ICON_SELECTOR)) {
+      const ignoredText = ignored.textContent ?? ""
+      if (ignoredText !== "") {
+        raw = raw.replace(ignoredText, " ")
+      }
+    }
+  }
+  const cleaned = normalizePromptText(raw)
+  if (cleaned !== "") return cleaned
+
+  if (typeof turn.querySelectorAll === "function") {
+    const images = [...turn.querySelectorAll("img")]
+    for (const image of images) {
+      const alt = normalizePromptText(image.getAttribute("alt") ?? "")
+      if (alt !== "" && !GENERIC_IMAGE_ALTS.has(alt.toLowerCase())) {
+        return alt
+      }
+    }
+    if (images.length > 0) return "[Image prompt]"
+  }
+  return ""
+}
+
 function userTurnText(turn: Element): string {
   const visibleLines = [...turn.querySelectorAll(GEMINI_SELECTORS.userTurnText)]
   if (visibleLines.length > 0) {
-    return visibleLines.map((line) => line.textContent ?? "").join("\n")
+    const joined = visibleLines.map((line) => line.textContent ?? "").join("\n")
+    if (normalizePromptText(joined) !== "") return joined
   }
-  return turn.querySelector(GEMINI_SELECTORS.userTurnTextFallback)?.textContent ?? ""
+  const fallback = turn.querySelector(GEMINI_SELECTORS.userTurnTextFallback)?.textContent ?? ""
+  if (normalizePromptText(fallback) !== "") return fallback
+  return fallbackUserTurnText(turn)
 }
 
 /** Reads the user-visible Gemini model without calling its private APIs. */
@@ -195,6 +234,12 @@ function isGeneratedImage(image: Element): boolean {
   const alt = image.getAttribute("alt") ?? ""
   if (src.startsWith("blob:") && alt.includes("AI generated")) return true
   if (src.startsWith("blob:") && safeClosest(image, GEMINI_SELECTORS.generatedImageContainer) !== null) {
+    return true
+  }
+  if (
+    src.startsWith("blob:") &&
+    (nearbyDownloadControl(image) !== null || nearbyImageMenuTrigger(image) !== null)
+  ) {
     return true
   }
   return src.includes("lh3.googleusercontent.com")

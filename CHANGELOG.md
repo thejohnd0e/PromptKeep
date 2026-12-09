@@ -2,6 +2,13 @@
 
 All notable project changes are documented in this file.
 
+## [1.30] - 2026-12-09
+
+### Fixed
+
+- Added fallback prompt extraction for Gemini template and image-only user turns that do not contain typed `.query-text` / `.query-text-line` text.
+- Recognized `blob:` generated images inside custom Gemini Images/Hydrogen wrappers when a native download control or overflow menu trigger is nearby.
+
 ## [1.29] - 2026-12-09
 
 ### Fixed
