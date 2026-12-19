@@ -2,6 +2,13 @@
 
 All notable project changes are documented in this file.
 
+## [1.32] - 2026-12-19
+
+### Fixed
+
+- Recognized Gemini's `Download` menu item when the icon ligature and an English label are joined as `downloadDownload`, which left the image menu open without downloading.
+- Captured full-size Gemini files named `Gemini_Generated_Image.<ext>` without the trailing identifier.
+
 ## [1.31] - 2026-12-19
 
 ### Fixed

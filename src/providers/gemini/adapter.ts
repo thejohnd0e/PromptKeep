@@ -277,6 +277,21 @@ function readIconNames(element: Element): string[] {
   return names
 }
 
+/**
+ * Matches the visible label. Icon fonts render their ligature as text, so an
+ * English item reads "downloadDownload" in textContent and has no word
+ * boundary to match; each descendant is therefore also tested on its own.
+ */
+function hasDownloadText(candidate: Element): boolean {
+  const fullText = (candidate.textContent ?? "").trim()
+  if (fullText === "" || fullText.length > 64 || UPLOAD_LABEL_PATTERN.test(fullText)) return false
+  if (DOWNLOAD_LABEL_PATTERN.test(fullText)) return true
+  return querySelectorAllDeep(candidate, "*").some((element) => {
+    const text = (element.textContent ?? "").trim()
+    return DOWNLOAD_ICON_NAMES.has(text.toLowerCase()) || DOWNLOAD_LABEL_PATTERN.test(text)
+  })
+}
+
 export function isNativeDownloadControl(candidate: Element): boolean {
   if (isExtensionControl(candidate) || hasUploadLabel(candidate)) {
     return false
@@ -302,15 +317,7 @@ export function isNativeDownloadControl(candidate: Element): boolean {
   ) {
     return true
   }
-  const shortText = (candidate.textContent ?? "").trim()
-  if (
-    shortText.length > 0 &&
-    shortText.length <= 64 &&
-    !UPLOAD_LABEL_PATTERN.test(shortText) &&
-    DOWNLOAD_LABEL_PATTERN.test(shortText)
-  ) {
-    return true
-  }
+  if (hasDownloadText(candidate)) return true
   for (const iconName of readIconNames(candidate)) {
     if (DOWNLOAD_ICON_NAMES.has(iconName)) return true
   }

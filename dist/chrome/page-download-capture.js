@@ -37,7 +37,7 @@
 
   window.HTMLAnchorElement.prototype.click = function click() {
     const blob = blobs.get(this.href)
-    if (blob && this.download.startsWith("Gemini_Generated_Image_")) {
+    if (blob && this.download.startsWith("Gemini_Generated_Image")) {
       emitBlob(blob)
       return
     }
@@ -56,7 +56,7 @@
       if (
         blob instanceof Blob &&
         typeof filename === "string" &&
-        filename.startsWith("Gemini_Generated_Image_") &&
+        filename.startsWith("Gemini_Generated_Image") &&
         message.code.includes("URL.createObjectURL") &&
         message.code.includes(".download=") &&
         replyPort instanceof MessagePort
