@@ -2,6 +2,13 @@
 
 All notable project changes are documented in this file.
 
+## [1.34] - 2026-12-20
+
+### Fixed
+
+- Restored the ChatGPT button after ChatGPT moved prompts and generated images into separate transcript items. Each image is paired with the nearest preceding prompt, and skipped when its own prompt is not rendered.
+- Preserved line breaks in ChatGPT prompts.
+
 ## [1.33] - 2026-12-19
 
 ### Changed

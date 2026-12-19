@@ -5,7 +5,7 @@
  * versioned so fixtures and tests pin the exact DOM shape they cover. When a
  * selector stops matching, bump the version and refresh the fixtures.
  */
-export const CHATGPT_SELECTORS_VERSION = 3
+export const CHATGPT_SELECTORS_VERSION = 4
 
 export const CHATGPT_SELECTORS = {
   /** The message thread container holding all turns. */
@@ -30,7 +30,8 @@ export const CHATGPT_SELECTORS = {
     "[contenteditable='true'][role='textbox'][aria-label='Edit message'], textarea[aria-label='Edit message']",
   sendMessage: "button[aria-label='Send']",
   currentGallery: "[data-testid='generated-image-gallery']",
-  currentAssistantHeading: "h4[data-conversation-role='assistant']",
+  /** Marker ChatGPT renders at the start of every answer. */
+  currentAnswerStart: "[data-chatgpt-agent-turn-start]",
   currentUserUnit: "[data-chatgpt-search-unit-key$=':user']",
   currentUserText: "[data-search-result-target]",
 } as const

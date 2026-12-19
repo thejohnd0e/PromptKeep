@@ -115,56 +115,67 @@ function imageDescriptor(
   return { candidate, turnId, proven, element: image }
 }
 
-function currentAssistantBlock(image: Element): Element | undefined {
-  let current = image.parentElement
-  while (current !== null) {
-    if (current.querySelector(CHATGPT_SELECTORS.currentAssistantHeading) !== null) return current
-    current = current.parentElement
+/** textContent drops <br> and paragraph breaks, gluing prompt lines together. */
+function textWithLineBreaks(node: Node): string {
+  if (node.childNodes === undefined || node.childNodes.length === 0) {
+    return node.nodeName === "BR" ? "\n" : (node.textContent ?? "")
   }
-  return undefined
+  const text = [...node.childNodes].map(textWithLineBreaks).join("")
+  return node.nodeName === "P" || node.nodeName === "LI" ? `${text}\n` : text
 }
 
-function currentPrompt(assistantBlock: Element): string {
-  const userUnit = assistantBlock.parentElement?.querySelector(CHATGPT_SELECTORS.currentUserUnit)
-  const text =
-    userUnit?.querySelector(CHATGPT_SELECTORS.currentUserText)?.textContent ??
-    userUnit?.querySelector(CHATGPT_SELECTORS.userTurnText)?.textContent ??
-    ""
-  return normalizePromptText(text)
+function currentPrompt(userUnit: Element): string {
+  const node =
+    userUnit.querySelector(CHATGPT_SELECTORS.currentUserText) ??
+    userUnit.querySelector(CHATGPT_SELECTORS.userTurnText)
+  return node === null ? "" : normalizePromptText(textWithLineBreaks(node))
 }
 
-function currentTurnId(assistantBlock: Element, index: number): ProviderTurnId {
-  const message = assistantBlock.querySelector("[data-chatgpt-search-message-ids]")
-  return providerTurnId(
-    `chatgpt:${message?.getAttribute("data-chatgpt-search-message-ids") ?? `current-${index}`}`,
-  )
-}
-
-/** Scans ChatGPT's current message layout, which no longer exposes turn roles. */
+/**
+ * Scans ChatGPT's current message layout, which no longer exposes turn roles.
+ * Messages may be siblings in one group or separate transcript items, so each
+ * gallery is paired with the nearest preceding user message in document order.
+ * When another answer starts in between, the gallery's own prompt is not
+ * rendered and the gallery is skipped rather than given an older prompt.
+ */
 function scanCurrentChatGptLayout(
   document_like: Document,
   now: UnixMilliseconds,
 ): readonly ChatGptScanResult[] {
   const results: ChatGptScanResult[] = []
-  const seenBlocks = new Set<Element>()
-  for (const gallery of document_like.querySelectorAll(CHATGPT_SELECTORS.currentGallery)) {
-    const assistantBlock = currentAssistantBlock(gallery)
-    if (assistantBlock === undefined || seenBlocks.has(assistantBlock)) continue
-    seenBlocks.add(assistantBlock)
-    const prompt = currentPrompt(assistantBlock)
+  let userUnit: Element | undefined
+  let answersSincePrompt = 0
+  let imageIndex = 0
+  const landmarks = document_like.querySelectorAll(
+    `${CHATGPT_SELECTORS.currentUserUnit}, ${CHATGPT_SELECTORS.currentAnswerStart}, ${CHATGPT_SELECTORS.currentGallery}`,
+  )
+  for (const landmark of landmarks) {
+    if (landmark.getAttribute("data-chatgpt-search-unit-key")?.endsWith(":user") === true) {
+      userUnit = landmark
+      answersSincePrompt = 0
+      continue
+    }
+    if (landmark.getAttribute("data-testid") !== "generated-image-gallery") {
+      answersSincePrompt += 1
+      continue
+    }
+    if (userUnit === undefined || answersSincePrompt > 1) continue
+    const prompt = currentPrompt(userUnit)
     if (prompt === "") continue
-    const turnId = currentTurnId(assistantBlock, results.length)
-    const userUnit = assistantBlock.parentElement?.querySelector(CHATGPT_SELECTORS.currentUserUnit)
-    const images = [...gallery.querySelectorAll("img")]
+    const messageId = landmark
+      .closest("[data-chatgpt-search-message-ids]")
+      ?.getAttribute("data-chatgpt-search-message-ids")
+    const turnId = providerTurnId(`chatgpt:${messageId ?? `current-${results.length}`}`)
+    const images = [...landmark.querySelectorAll("img")]
       .filter(isGeneratedImage)
-      .map((image, index) => imageDescriptor(image, turnId, now, index))
+      .map((image) => imageDescriptor(image, turnId, now, imageIndex++))
     if (images.length === 0) continue
     results.push({
       prompt,
       turnId,
       images,
       association: "provider_identity",
-      actions: userUnit === null || userUnit === undefined ? [] : [chatGptRegenerate(userUnit)],
+      actions: [chatGptRegenerate(userUnit)],
     })
   }
   return results
