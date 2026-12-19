@@ -46,7 +46,29 @@ function menuAction(model: Element, iconName: string, label: string): ProviderAc
   }
 }
 
+function directRegenerateAction(model: Element): ProviderAction {
+  return {
+    kind: "regenerate",
+    label: "Try again",
+    run: async () => {
+      const trigger = model.querySelector(GEMINI_SELECTORS.directRegenerateTrigger)
+      if (!(trigger instanceof HTMLElement)) {
+        throw new Error("Gemini regenerate button is unavailable.")
+      }
+      trigger.click()
+    },
+  }
+}
+
 export function geminiActions(model: Element): readonly ProviderAction[] {
+  const hasLegacyMenu = model.querySelector(GEMINI_SELECTORS.regenerateTrigger) !== null
+  const isNewLayout =
+    model.querySelector(GEMINI_SELECTORS.directRegenerateTrigger) !== null ||
+    model.getAttribute("data-test-id") === "model-response" ||
+    model.querySelector("[data-testid='chat-response-action-bar']") !== null
+  if (!hasLegacyMenu && isNewLayout) {
+    return [directRegenerateAction(model)]
+  }
   return [
     menuAction(model, "refresh", "Try again"),
     menuAction(model, "personal_recommendations", "Personalize"),

@@ -182,8 +182,13 @@ export function startController(deps: ControllerDeps): ControllerHandle {
           model,
           handle: undefined as unknown as DownloadControlHandle,
         }
+        const rawParent = image.element.parentElement
+        const container =
+          rawParent?.tagName.toLowerCase() === "button" && rawParent.parentElement !== null
+            ? rawParent.parentElement
+            : (rawParent ?? deps.document_like.body)
         const handle = mountDownloadControl({
-          container: image.element.parentElement ?? deps.document_like.body,
+          container,
           imageElement: image.element as HTMLElement,
           label: "Download with prompt",
           provider: deps.provider,

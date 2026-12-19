@@ -2,6 +2,14 @@
 
 All notable project changes are documented in this file.
 
+## [1.31] - 2026-12-19
+
+### Fixed
+
+- Added support for Google Gemini's new React / Base UI conversation DOM (`<section data-test-id="user-query">`, `<section data-test-id="model-response">`, `[data-testid="user-prompt-content"]`, `[data-testid="image-media-container"]`, `[data-model-response-turn-id]`, lexical composer, and `Selected model:` label) while keeping legacy DOM compatibility.
+- Added direct `Try again` action support for Gemini's new `[data-testid="response-regenerate-button"]` control and excluded response-level `response-more-button` from image overflow menu matching.
+- Mounted the overlay control on the outer image card wrapper when Gemini wraps `<img>` inside a `<button>` element.
+
 ## [1.30] - 2026-12-09
 
 ### Fixed

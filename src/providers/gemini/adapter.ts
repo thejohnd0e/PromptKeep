@@ -50,13 +50,20 @@ export type GeminiCaptureResult =
     }
 
 function turnKey(turn: Element, index: number): ProviderTurnId {
-  const stable = turn.getAttribute("data-turn-id") ?? `turn-${index}`
+  const nestedTurnId =
+    typeof turn.querySelector === "function"
+      ? turn
+          .querySelector("[data-model-response-turn-id]")
+          ?.getAttribute("data-model-response-turn-id")
+      : null
+  const stable = turn.getAttribute("data-turn-id") ?? nestedTurnId ?? `turn-${index}`
   return providerTurnId(`gemini:${stable}`)
 }
 
 function isModelTurn(turn: Element): boolean {
   return (
     turn.tagName.toLowerCase() === "model-response" ||
+    turn.getAttribute("data-test-id") === "model-response" ||
     turn.querySelector(GEMINI_SELECTORS.modelTurn) !== null
   )
 }
@@ -64,12 +71,13 @@ function isModelTurn(turn: Element): boolean {
 function isUserTurn(turn: Element): boolean {
   return (
     turn.tagName.toLowerCase() === "user-query" ||
+    turn.getAttribute("data-test-id") === "user-query" ||
     turn.querySelector(GEMINI_SELECTORS.userTurn) !== null
   )
 }
 
 const HIDDEN_OR_ICON_SELECTOR =
-  ".cdk-visually-hidden, .sr-only, mat-icon, .google-symbols, .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons"
+  ".cdk-visually-hidden, .sr-only, mat-icon, .google-symbols, .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons, [data-testid='user-turn-actions'], [aria-hidden='true']"
 const GENERIC_IMAGE_ALTS = new Set([
   "uploaded image",
   "image",
@@ -122,7 +130,7 @@ export function readGeminiModel(document_like: Document): string | undefined {
 
   const button = document_like.querySelector(GEMINI_SELECTORS.modeButton)
   const label = button?.getAttribute("aria-label") ?? button?.textContent ?? ""
-  const current = /currently\s+(.+)$/iu.exec(label)?.[1]?.trim() ?? label.trim()
+  const current = /(?:currently|selected\s+model:)\s+(.+)$/iu.exec(label)?.[1]?.trim() ?? label.trim()
   if (/flash-lite/iu.test(current)) return "3.5 Flash-Lite"
   if (/\bpro\b/iu.test(current)) return "3.1 Pro"
   if (/\bflash\b/iu.test(current)) return "3.6 Flash"
@@ -242,6 +250,13 @@ function isGeneratedImage(image: Element): boolean {
   ) {
     return true
   }
+  if (
+    src !== "" &&
+    (safeClosest(image, "[data-testid='image-media-container']") !== null ||
+      alt.includes("AI generated"))
+  ) {
+    return true
+  }
   return src.includes("lh3.googleusercontent.com")
 }
 
@@ -328,7 +343,8 @@ function isImageMenuTrigger(candidate: Element): boolean {
   if (
     isExtensionControl(candidate) ||
     isRegenerateControl(candidate) ||
-    safeClosest(candidate, "message-actions, .response-footer") !== null
+    (candidate.getAttribute("data-testid") ?? "").toLowerCase() === "response-more-button" ||
+    safeClosest(candidate, "message-actions, .response-footer, [data-testid='chat-response-action-bar']") !== null
   ) {
     return false
   }
@@ -366,6 +382,7 @@ function resolveMenuTrigger(candidate: Element): Element {
 function imageContainers(image: Element, includeSelf: boolean): Element[] {
   const parent = image.parentElement
   const rawContainers: Array<Element | null | undefined> = [
+    safeClosest(image, "[data-testid='image-media-container']"),
     safeClosest(image, "figure"),
     safeClosest(image, "single-image"),
     safeClosest(image, "generated-image"),
@@ -378,6 +395,7 @@ function imageContainers(image: Element, includeSelf: boolean): Element[] {
     parent?.parentElement?.parentElement,
     parent?.parentElement?.parentElement?.parentElement,
     safeClosest(image, "model-response"),
+    safeClosest(image, "[data-test-id='model-response']"),
     safeClosest(image, "response-container"),
     safeClosest(image, "[role='dialog'], mat-dialog-container, generated-image-expansion-dialog"),
     ...(includeSelf ? [image] : []),
