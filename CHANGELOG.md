@@ -2,6 +2,12 @@
 
 All notable project changes are documented in this file.
 
+## [1.33] - 2026-12-19
+
+### Changed
+
+- Kept Gemini's image overflow menu invisible while the extension opens it to trigger `Download`, removing the brief menu flash. Menus opened by the user are unaffected.
+
 ## [1.32] - 2026-12-19
 
 ### Fixed

@@ -5,6 +5,7 @@ import {
   nearbyDownloadControl,
   nearbyImageMenuTrigger,
 } from "./adapter"
+import { GEMINI_SELECTORS } from "./selectors"
 
 class GeminiDownloadError extends Error {
   override readonly name = "GeminiDownloadError"
@@ -15,6 +16,8 @@ const CONTROL_WAIT_TIMEOUT_MS = 2000
 const CONTROL_POLL_INTERVAL_MS = 100
 const MENU_POLL_INTERVAL_MS = 50
 const MENU_WAIT_TIMEOUT_MS = 1000
+const MENU_CLOSE_ANIMATION_MS = 300
+const MENU_CONCEAL_LIMIT_MS = 3000
 
 function isHttpUrl(value: string | null): boolean {
   return HTTP_URL_PATTERN.test(value ?? "")
@@ -69,11 +72,41 @@ function dispatchHoverSignals(element: Element): void {
   }
 }
 
+/**
+ * Keeps the overflow menu invisible while the extension drives it. The
+ * returned callback reveals menus again once `until` leaves the DOM; a hard
+ * limit guarantees that a failure can never leave Gemini's menus hidden.
+ */
+function concealMenus(doc: Document): (until?: Element) => void {
+  if (typeof doc.createElement !== "function" || !doc.documentElement) return () => undefined
+  const style = doc.createElement("style")
+  style.textContent = `${GEMINI_SELECTORS.menuPanel} { opacity: 0 !important; transition: none !important; animation: none !important; }`
+  doc.documentElement.appendChild(style)
+  const limit = setTimeout(() => style.remove(), MENU_CONCEAL_LIMIT_MS)
+  const reveal = (): void => {
+    clearTimeout(limit)
+    style.remove()
+  }
+  return (until) => {
+    if (until === undefined) {
+      setTimeout(reveal, MENU_CLOSE_ANIMATION_MS)
+      return
+    }
+    const check = (): void => {
+      if (!style.isConnected) return
+      if (until.isConnected) setTimeout(check, MENU_POLL_INTERVAL_MS)
+      else reveal()
+    }
+    check()
+  }
+}
+
 async function openMenuAndFindDownloadControl(
   trigger: Element,
   doc: Document,
 ): Promise<Element | undefined> {
   const wasExpanded = trigger.getAttribute("aria-expanded") === "true"
+  const revealMenus = wasExpanded ? undefined : concealMenus(doc)
   if (!wasExpanded && typeof (trigger as HTMLElement).click === "function") {
     ;(trigger as HTMLElement).click()
   }
@@ -81,6 +114,7 @@ async function openMenuAndFindDownloadControl(
   for (;;) {
     const control = findMenuDownloadControl(trigger, doc)
     if (control !== null && !isControlDisabled(control) && !isHttpUrl(control.getAttribute("href"))) {
+      revealMenus?.(control)
       return control
     }
     if (Date.now() >= deadline) break
@@ -93,6 +127,7 @@ async function openMenuAndFindDownloadControl(
   ) {
     ;(trigger as HTMLElement).click()
   }
+  revealMenus?.()
   return undefined
 }
 
